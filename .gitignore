@@ -1,1 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
 .idea/
+.vs/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+Logs/
+*.log
+allure-results/
+allure-report/
+TestResults/

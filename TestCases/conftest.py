@@ -1,3 +1,4 @@
+import os
 import allure
 import pytest
 from allure_commons.types import AttachmentType
@@ -10,50 +11,40 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
     setattr(item, "rep_" + rep.when, rep)
-    return rep
 
 
-@pytest.fixture(params=["device1"], scope="function")
-def appium_driver(request):
-    # global appium_service
-    global driver
-    # appium_service = AppiumService()
-    # appium_service.start()
-    # print(appium_service.is_listening)
-    if request.param == "device1":
-        desired_caps = dict(
-            deviceName="Android",
-            platformName="Android",
-            udid="RZ8N92L0JQV",
-            # browserName="Chrome"
-            appActivity="com.goibibo.common.HomeActivity",
-            appPackage="com.goibibo",
-            noReset=True
-        )
-        capabilities_options = UiAutomator2Options().load_capabilities(desired_caps)
-        driver = webdriver.Remote('http://127.0.0.1:4723/wd/hub', options=capabilities_options)
-    if request.param == "device2":
-        desired_caps = dict(
-            deviceName="Android",
-            platformName="Android",
-            udid="RZ8N92L0JQV",
-            # browserName="Chrome"
-            appActivity="com.goibibo.common.HomeActivity",
-            appPackage="com.goibibo",
-            noReset=True
-        )
-        capabilities_options = UiAutomator2Options().load_capabilities(desired_caps)
-        driver = webdriver.Remote('http://127.0.0.1:4723/wd/hub', options=capabilities_options)
-    driver.implicitly_wait(5)
-    yield driver
-    driver.quit()
-    # appium_service.stop()
+@pytest.fixture(scope="function")
+def appium_driver():
+    caps = {
+        "deviceName": os.getenv("APPIUM_DEVICE_NAME", "Android"),
+        "platformName": "Android",
+        "automationName": "UiAutomator2",
+        "appActivity": "com.goibibo.common.HomeActivity",
+        "appPackage": "com.goibibo",
+        "noReset": True,
+    }
+    udid = os.getenv("APPIUM_DEVICE_UDID")
+    if udid:
+        caps["udid"] = udid
+    options = UiAutomator2Options().load_capabilities(caps)
+    driver = webdriver.Remote(
+        os.getenv("APPIUM_SERVER_URL", "http://127.0.0.1:4723/wd/hub"),
+        options=options,
+    )
+    try:
+        driver.implicitly_wait(5)
+        yield driver
+    finally:
+        driver.quit()
 
 
 @pytest.fixture()
 def log_on_failure(request, appium_driver):
     yield
-    item = request.node
-    driver = appium_driver
-    if item.rep_call.failed:
-        allure.attach(driver.get_screenshot_as_png(), name="screenshot", attachment_type=AttachmentType.PNG)
+    report = getattr(request.node, "rep_call", None)
+    if report and report.failed and os.getenv("ATTACH_FAILURE_SCREENSHOTS", "").lower() == "true":
+        try:
+            allure.attach(appium_driver.get_screenshot_as_png(), name="screenshot", attachment_type=AttachmentType.PNG)
+        except Exception:
+            # Do not mask the original test failure.
+            pass
