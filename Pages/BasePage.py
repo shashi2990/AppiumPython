@@ -1,78 +1,45 @@
 import logging
-import time
 
-from selenium.common import NoSuchElementException
+from appium.webdriver.common.appiumby import AppiumBy
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 
 from Utilities import configReader
-from Utilities.LogUtil import Logger
-from appium.webdriver.common.appiumby import AppiumBy
 
-log = Logger(__name__, logging.INFO)
-
+log = logging.getLogger(__name__)
 
 class BasePage:
-
     def __init__(self, driver):
         self.driver = driver
+        self.wait = WebDriverWait(driver, 10)
 
-    # def click(self, locator):
-    #     if str(locator).endswith("_XPATH"):
-    #         self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).click()
-    #     elif str(locator).endswith("_ID"):
-    #         self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).click()
-    #     elif str(locator).endswith("_ACCESSIBILITYID"):
-    #         self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).click()
-    #     log.logger.info("Click on an Element", str(locator))
+    def _locator(self, locator):
+        for suffix, strategy in (("_XPATH", AppiumBy.XPATH), ("_ID", AppiumBy.ID),
+                                 ("_ACCESSIBILITYID", AppiumBy.ACCESSIBILITY_ID)):
+            if locator.endswith(suffix):
+                return strategy, configReader.read_config("locators", locator)
+        raise ValueError(f"Unsupported locator: {locator}")
 
     def click(self, locator):
-        locator_type = None
-        element = None
-
-        if str(locator).endswith("_XPATH"):
-            locator_type = AppiumBy.XPATH
-        elif str(locator).endswith("_ID"):
-            locator_type = AppiumBy.ID
-        elif str(locator).endswith("_ACCESSIBILITYID"):
-            locator_type = AppiumBy.ACCESSIBILITY_ID
-
-        if locator_type:
-            element_locator = configReader.readConfig("locators", locator)
-
-            try:
-                element = self.driver.find_element(locator_type, element_locator)
-                element.click()
-                log.logger.info(f"Clicked on element using {locator_type}: {element_locator}")
-            except NoSuchElementException:
-                log.logger.warning(f"Element not found using {locator_type}: {element_locator}")
-        else:
-            log.logger.error("Invalid locator type provided")
-
-        return element  # Return the element (if found) for further operations or assertions
+        element = self.wait.until(EC.element_to_be_clickable(self._locator(locator)))
+        element.click()
+        return element
 
     def type(self, locator, value):
-        if str(locator).endswith("_XPATH"):
-            self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).senk_key(value)
-        elif str(locator).endswith("_ID"):
-            self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).senk_key(value)
-        elif str(locator).endswith("_ACCESSIBILITYID"):
-            self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).senk_key(value)
-        log.logger.info("Click on an Element", str(locator), "Enter the value as :", value)
+        element = self.wait.until(EC.visibility_of_element_located(self._locator(locator)))
+        element.clear()
+        element.send_keys(value)
+        return element
 
-    def getText(self, locator, text):
-        if str(locator).endswith("_XPATH"):
-            text = self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).text
-        elif str(locator).endswith("_ID"):
-            text = self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).text
-        elif str(locator).endswith("_ACCESSIBILITYID"):
-            text = self.driver.find_element_by_xpath(configReader.readConfig("locators", locator)).text
-        log.logger.info("Getting text from an Element", str(locator))
-        return text
+    def getText(self, locator, text=None):
+        return self.wait.until(EC.visibility_of_element_located(self._locator(locator))).text
 
-    def clickIndex(self, locator,index):
-        if str(locator).endswith("_XPATH"):
-            self.driver.find_elements_by_xpath(configReader.readConfig("locators", locator))[index].click()
-        elif str(locator).endswith("_ID"):
-            self.driver.find_elements_by_xpath(configReader.readConfig("locators", locator))[index].click()
-        elif str(locator).endswith("_ACCESSIBILITYID"):
-            self.driver.find_elements_by_xpath(configReader.readConfig("locators", locator))[index].click()
-        log.logger.info("Click on an Element", str(locator)+"with index : "+str(index))
+    def clickIndex(self, locator, index):
+        if index < 0:
+            raise ValueError("Element index must be non-negative")
+        def ready(driver):
+            elements = driver.find_elements(*self._locator(locator))
+            return elements[index] if len(elements) > index and elements[index].is_displayed() and elements[index].is_enabled() else False
+        element = self.wait.until(ready)
+        element.click()
+        return element
