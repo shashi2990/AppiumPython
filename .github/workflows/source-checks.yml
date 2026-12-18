@@ -5,9 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  syntax:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,6 +15,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m compileall -q .
-      - run: python -m pip install pytest==8.1.1 Appium-Python-Client==4.0.0 selenium==4.19.0
-      - run: python -m pytest -q unit_tests
+      - name: Compile Python sources
+        id: syntax
+        run: python -m compileall -q .
+      - name: Install test dependencies
+        id: deps
+        run: python -m pip install pytest==8.1.1 Appium-Python-Client==4.0.0 selenium==4.19.0
+      - name: Execute offline tests
+        id: tests
+        run: python -m pytest -q unit_tests --junitxml=ci-results/junit.xml
+      - name: Publish CI report
+        if: always()
+        run: >-
+          python ci/report_results.py --scope "AppiumPython device-independent regression tests; no mobile device"
+          --check "Python syntax=${{ steps.syntax.outcome }}"
+          --check "Test dependencies=${{ steps.deps.outcome }}"
+          --check "Offline tests=${{ steps.tests.outcome }}"
+          --junit "ci-results/junit.xml"
+      - name: Upload CI results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-results
+          path: |
+            ci-results/
+          if-no-files-found: warn
+          retention-days: 14
