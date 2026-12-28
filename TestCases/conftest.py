@@ -4,6 +4,7 @@ import pytest
 from allure_commons.types import AttachmentType
 from appium.options.android import UiAutomator2Options
 from appium import webdriver
+from appium_config import load_settings
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
@@ -15,24 +16,11 @@ def pytest_runtest_makereport(item, call):
 
 @pytest.fixture(scope="function")
 def appium_driver():
-    caps = {
-        "deviceName": os.getenv("APPIUM_DEVICE_NAME", "Android"),
-        "platformName": "Android",
-        "automationName": "UiAutomator2",
-        "appActivity": "com.goibibo.common.HomeActivity",
-        "appPackage": "com.goibibo",
-        "noReset": True,
-    }
-    udid = os.getenv("APPIUM_DEVICE_UDID")
-    if udid:
-        caps["udid"] = udid
-    options = UiAutomator2Options().load_capabilities(caps)
-    driver = webdriver.Remote(
-        os.getenv("APPIUM_SERVER_URL", "http://127.0.0.1:4723/wd/hub"),
-        options=options,
-    )
+    settings = load_settings()
+    options = UiAutomator2Options().load_capabilities(settings.capabilities)
+    driver = webdriver.Remote(settings.server_url, options=options)
     try:
-        driver.implicitly_wait(5)
+        driver.implicitly_wait(settings.implicit_wait_seconds)
         yield driver
     finally:
         driver.quit()
